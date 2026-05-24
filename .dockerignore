@@ -1,0 +1,56 @@
+# ============================================================
+# .dockerignore — HandicapHelper
+# ============================================================
+# Empêche Docker de copier ces dossiers dans l'image.
+# Cela évite :
+#   - De transférer des node_modules compilés pour Windows
+#     vers un conteneur Linux (incompatibles)
+#   - D'alourdir inutilement le contexte de build
+#   - Des conflits de cache Gradle entre Windows et Linux
+# ============================================================
+
+# Dépendances Node.js (seront réinstallées dans le conteneur)
+node_modules/
+
+# Caches et builds Gradle Android
+android/.gradle/
+android/build/
+android/app/build/
+
+# Caches Metro Bundler
+.metro-cache/
+.metro-health-check*
+
+# Caches temporaires React Native
+tmp/
+
+# Fichier local.properties contient des chemins Windows
+# (sera regénéré automatiquement dans le conteneur)
+android/local.properties
+
+# Répertoires IDE
+.idea/
+.vscode/
+
+# Artefacts de build (APK, AAB)
+*.apk
+*.aab
+
+# Variables d'environnement (ne JAMAIS inclure dans Docker)
+.env
+.env.local
+.env.production
+
+# macOS
+.DS_Store
+
+# Fichiers de log
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Docker lui-même
+Dockerfile
+docker-compose.yml
+.dockerignore

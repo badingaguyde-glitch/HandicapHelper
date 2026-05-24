@@ -1,0 +1,128 @@
+# ============================================================
+# docker-compose.yml — HandicapHelper
+# ============================================================
+# Orchestration de l'environnement de développement React Native.
+#
+# Services inclus :
+#   - metro  : Serveur de bundling JavaScript (Fast Refresh)
+#   - build  : Compilation et installation sur l'appareil Android
+#
+# Utilisation :
+#   Démarrer Metro bundler      : docker-compose up metro
+#   Compiler & installer l'APK  : docker-compose run --rm build
+#   Compiler l'APK de release   : docker-compose run --rm release
+# ============================================================
+
+services:
+
+  # ────────────────────────────────────────────────────────
+  # SERVICE : metro
+  # Lance le serveur JavaScript Metro Bundler.
+  # Votre téléphone (connecté au même Wi-Fi ou via ADB USB)
+  # se connectera à ce serveur sur le port 8081 pour le
+  # rechargement à chaud (Fast Refresh).
+  # ────────────────────────────────────────────────────────
+  metro:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: handicaphelper-rn:latest
+    container_name: handicaphelper_metro
+    ports:
+      - "8081:8081"       # Metro bundler (JavaScript)
+      - "8097:8097"       # React DevTools (optionnel)
+    volumes:
+      # Monte votre code source local dans le conteneur.
+      # Toute modification de fichier JS/TS sur votre PC
+      # est immédiatement visible dans le conteneur.
+      - .:/app
+      # Volumes nommés pour isoler les dépendances Linux
+      # des dépendances Windows de votre machine hôte.
+      - node_modules_linux:/app/node_modules
+      - gradle_cache:/root/.gradle
+      - android_sdk_cache:/opt/android-sdk
+    environment:
+      - REACT_NATIVE_PACKAGER_HOSTNAME=${REACT_NATIVE_PACKAGER_HOSTNAME:-0.0.0.0}
+    networks:
+      - rn_network
+    command: >
+      sh -c "npm ci --legacy-peer-deps && npx react-native start --host 0.0.0.0 --reset-cache"
+    restart: unless-stopped
+
+  # ────────────────────────────────────────────────────────
+  # SERVICE : build
+  # Compile l'APK debug et l'installe sur un appareil
+  # Android connecté à votre PC Windows via USB + ADB.
+  #
+  # Fonctionnement :
+  #   1. Le conteneur compile le code Java/C++ avec JDK 17.
+  #   2. Il se connecte au serveur ADB tournant sur Windows
+  #      via la variable ADB_SERVER_SOCKET.
+  #   3. Il installe l'APK sur votre téléphone physique.
+  #
+  # Prérequis : lancer d'abord sur Windows :
+  #   adb -a nodaemon server start
+  # ────────────────────────────────────────────────────────
+  build:
+    image: handicaphelper-rn:latest
+    container_name: handicaphelper_build
+    depends_on:
+      - metro
+    volumes:
+      - .:/app
+      - node_modules_linux:/app/node_modules
+      - gradle_cache:/root/.gradle
+      - android_sdk_cache:/opt/android-sdk
+    environment:
+      # Pointe vers le serveur ADB de votre machine Windows.
+      # host-gateway est automatiquement résolu vers l'IP de l'hôte.
+      - ADB_SERVER_SOCKET=tcp:host.docker.internal:5037
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - rn_network
+    command: >
+      sh -c "
+        npm ci --legacy-peer-deps &&
+        adb connect host.docker.internal:5037 &&
+        adb wait-for-device &&
+        cd android && ./gradlew app:installDebug -PreactNativeDevServerPort=8081
+      "
+
+  # ────────────────────────────────────────────────────────
+  # SERVICE : release
+  # Génère un fichier APK de release (pour le Play Store).
+  # L'APK sera disponible dans android/app/build/outputs/apk/release/
+  # ────────────────────────────────────────────────────────
+  release:
+    image: handicaphelper-rn:latest
+    container_name: handicaphelper_release
+    volumes:
+      - .:/app
+      - node_modules_linux:/app/node_modules
+      - gradle_cache:/root/.gradle
+      - android_sdk_cache:/opt/android-sdk
+    networks:
+      - rn_network
+    command: >
+      sh -c "
+        npm ci --legacy-peer-deps &&
+        cd android && ./gradlew assembleRelease
+      "
+
+# ────────────────────────────────────────────────────────
+# Volumes nommés
+# Persistés entre les sessions pour éviter de tout
+# re-télécharger à chaque `docker-compose up`.
+# ────────────────────────────────────────────────────────
+volumes:
+  node_modules_linux:
+    name: handicaphelper_node_modules
+  gradle_cache:
+    name: handicaphelper_gradle_cache
+  android_sdk_cache:
+    name: handicaphelper_android_sdk
+
+networks:
+  rn_network:
+    driver: bridge
